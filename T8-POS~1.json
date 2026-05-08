@@ -1,0 +1,464 @@
+{
+  "info": {
+    "name": "T8 - RBAC + Auditoria",
+    "description": "Col·lecció de proves per al lliurament de la T8.\n\nOrdre d'execució recomanat:\n  0. Setup → Register Admin (manual una sola vegada)\n  0bis. Setup → Promote Admin (cal executar el seedAdmin si vols)\n  1. Setup → Login Admin   (guarda {{adminToken}})\n  2. Setup → Login User    (guarda {{userToken}} i {{userId}})\n  3. Setup → Get permissions  (guarda {{permissionTasksRead}}, {{permissionTasksCreate}})\n\nDesprés executar les 12 peticions del lliurament en ordre.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "t8-rbac-collection"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000", "type": "string" },
+    { "key": "adminEmail", "value": "admin@local.test", "type": "string" },
+    { "key": "adminPassword", "value": "admin1234", "type": "string" },
+    { "key": "adminName", "value": "Admin", "type": "string" },
+    { "key": "userEmail", "value": "joan@local.test", "type": "string" },
+    { "key": "userPassword", "value": "secret123", "type": "string" },
+    { "key": "userName", "value": "Joan", "type": "string" },
+
+    { "key": "adminToken", "value": "", "type": "string" },
+    { "key": "userToken", "value": "", "type": "string" },
+    { "key": "userId", "value": "", "type": "string" },
+
+    { "key": "permissionId", "value": "", "type": "string" },
+    { "key": "permissionTasksRead", "value": "", "type": "string" },
+    { "key": "permissionTasksCreate", "value": "", "type": "string" },
+    { "key": "permissionTasksDelete", "value": "", "type": "string" },
+
+    { "key": "roleId", "value": "", "type": "string" },
+    { "key": "deletableRoleId", "value": "", "type": "string" },
+    { "key": "systemRoleId", "value": "", "type": "string" },
+
+    { "key": "taskId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "0. Setup",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] }
+          }
+        },
+        {
+          "name": "Register Admin (només primera vegada)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// L'usuari registrat és 'user' per defecte. Per fer-lo admin",
+                  "// cal executar després `node utils/seedAdmin.js` amb les vars",
+                  "// ADMIN_EMAIL i ADMIN_PASSWORD del .env, o assignar manualment",
+                  "// el rol 'admin' a l'usuari amb la ruta corresponent."
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{adminName}}\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+          }
+        },
+        {
+          "name": "Register User regular",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{userName}}\",\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+          }
+        },
+        {
+          "name": "Login Admin → guarda adminToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.token) {",
+                  "  pm.collectionVariables.set('adminToken', json.token);",
+                  "  console.log('adminToken guardat');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Login User → guarda userToken i userId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.token) pm.collectionVariables.set('userToken', json.token);",
+                  "if (json && json.data && json.data.id) pm.collectionVariables.set('userId', json.data.id);",
+                  "console.log('userToken/userId guardats');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Get permissions (extreu IDs comuns)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const list = (json && json.data) || [];",
+                  "const find = (n) => (list.find(p => p.name === n) || {})._id;",
+                  "if (find('tasks:read')) pm.collectionVariables.set('permissionTasksRead', find('tasks:read'));",
+                  "if (find('tasks:create')) pm.collectionVariables.set('permissionTasksCreate', find('tasks:create'));",
+                  "if (find('tasks:delete')) pm.collectionVariables.set('permissionTasksDelete', find('tasks:delete'));",
+                  "console.log('permission IDs guardats');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/admin/permissions", "host": ["{{baseUrl}}"], "path": ["api", "admin", "permissions"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Crear permís",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json && json.data && (json.data.id || json.data._id)) {",
+              "  pm.collectionVariables.set('permissionId', json.data.id || json.data._id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"reports:export\",\n  \"description\": \"Exportar informes a CSV/PDF\",\n  \"category\": \"reports\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/admin/permissions", "host": ["{{baseUrl}}"], "path": ["api", "admin", "permissions"] }
+      }
+    },
+    {
+      "name": "2. Crear rol",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json && json.data && (json.data.id || json.data._id)) {",
+              "  pm.collectionVariables.set('roleId', json.data.id || json.data._id);",
+              "  pm.collectionVariables.set('deletableRoleId', json.data.id || json.data._id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"moderator\",\n  \"description\": \"Moderador: pot llegir i editar tasques\",\n  \"permissions\": [\"{{permissionTasksRead}}\", \"{{permissionTasksCreate}}\"]\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/admin/roles", "host": ["{{baseUrl}}"], "path": ["api", "admin", "roles"] }
+      }
+    },
+    {
+      "name": "3. Assignar rol a usuari",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"roleId\": \"{{roleId}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/users/{{userId}}/roles",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "users", "{{userId}}", "roles"]
+        }
+      }
+    },
+    {
+      "name": "4. Obtenir permisos d'usuari",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/users/{{userId}}/permissions",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "users", "{{userId}}", "permissions"]
+        }
+      }
+    },
+    {
+      "name": "5a. Verificar permís — èxit (admin sobre tasks:read)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"permission\": \"tasks:read\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/auth/check-permission", "host": ["{{baseUrl}}"], "path": ["api", "auth", "check-permission"] }
+      }
+    },
+    {
+      "name": "5b. Verificar permís — error (user sobre roles:manage)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{userToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"permission\": \"roles:manage\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/auth/check-permission", "host": ["{{baseUrl}}"], "path": ["api", "auth", "check-permission"] }
+      }
+    },
+    {
+      "name": "6. Obtenir logs d'auditoria (paginació)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/audit-logs?page=1&limit=20",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "audit-logs"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "20" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. Filtrar logs per usuari",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/audit-logs?userId={{userId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "audit-logs"],
+          "query": [{ "key": "userId", "value": "{{userId}}" }]
+        }
+      }
+    },
+    {
+      "name": "8. Obtenir estadístiques d'auditoria",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/audit-logs/stats",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "audit-logs", "stats"]
+        }
+      }
+    },
+    {
+      "name": "9a. Crear tasca (necessari per al següent test)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json && json.data && (json.data.id || json.data._id)) {",
+              "  pm.collectionVariables.set('taskId', json.data.id || json.data._id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{userToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Tasca de prova per a auditoria\",\n  \"description\": \"Aquesta tasca s'ha creat per provar l'accés denegat\",\n  \"priority\": \"medium\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/tasks", "host": ["{{baseUrl}}"], "path": ["api", "tasks"] }
+      }
+    },
+    {
+      "name": "9b. Intent d'accés denegat — DELETE tasca amb token de 'moderator' (sense tasks:delete)",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+        "description": "Aquesta petició s'espera que retorni 403 si l'usuari NO té el permís tasks:delete.\n\nIMPORTANT: per veure el cas denegat, l'usuari ha de tenir només el rol 'moderator' (creat al pas 2). Treu-li el rol 'user' abans amb DELETE /api/admin/users/{{userId}}/roles/<idRolUser> si vols un cas net.",
+        "url": {
+          "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tasks", "{{taskId}}"]
+        }
+      }
+    },
+    {
+      "name": "10a. Eliminar rol — èxit (rol no-sistema 'moderator')",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/roles/{{deletableRoleId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "roles", "{{deletableRoleId}}"]
+        }
+      }
+    },
+    {
+      "name": "10b. Eliminar rol — error (rol del sistema 'admin')",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Cerca dinàmicament l'id del rol 'admin' (sistema) i el guarda",
+              "const baseUrl = pm.collectionVariables.get('baseUrl');",
+              "const adminToken = pm.collectionVariables.get('adminToken');",
+              "pm.sendRequest({",
+              "  url: baseUrl + '/api/admin/roles',",
+              "  method: 'GET',",
+              "  header: { 'Authorization': 'Bearer ' + adminToken }",
+              "}, function (err, res) {",
+              "  if (err) return console.error(err);",
+              "  const json = res.json();",
+              "  const adminRole = (json.data || []).find(r => r.name === 'admin');",
+              "  if (adminRole) pm.collectionVariables.set('systemRoleId', adminRole._id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/roles/{{systemRoleId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "roles", "{{systemRoleId}}"]
+        }
+      }
+    },
+    {
+      "name": "11. Actualitzar rol",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Crea un rol nou per actualitzar (al cas que el 'moderator' ja s'hagi eliminat al 10a)",
+              "const baseUrl = pm.collectionVariables.get('baseUrl');",
+              "const adminToken = pm.collectionVariables.get('adminToken');",
+              "const tasksRead = pm.collectionVariables.get('permissionTasksRead');",
+              "pm.sendRequest({",
+              "  url: baseUrl + '/api/admin/roles',",
+              "  method: 'POST',",
+              "  header: { 'Authorization': 'Bearer ' + adminToken, 'Content-Type': 'application/json' },",
+              "  body: { mode: 'raw', raw: JSON.stringify({ name: 'temp_update_' + Date.now(), description: 'Rol per provar update', permissions: [tasksRead] }) }",
+              "}, function (err, res) {",
+              "  if (err) return console.error(err);",
+              "  const json = res.json();",
+              "  if (json && json.data && (json.data.id || json.data._id)) {",
+              "    pm.collectionVariables.set('roleId', json.data.id || json.data._id);",
+              "  }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"description\": \"Rol actualitzat amb permisos ampliats\",\n  \"permissions\": [\"{{permissionTasksRead}}\", \"{{permissionTasksCreate}}\", \"{{permissionTasksDelete}}\"]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/roles/{{roleId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "roles", "{{roleId}}"]
+        }
+      }
+    },
+    {
+      "name": "12. Obtenir rols per defecte (admin, user, viewer, editor)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/roles",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "admin", "roles"]
+        }
+      }
+    }
+  ]
+}
